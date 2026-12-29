@@ -13,6 +13,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
@@ -100,7 +102,13 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
         if (rastro == null || rastro.size() < 2) return;
         Vec3 origem = nuvem.getPosition(parcial);
         VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucent(BRANCO));
-        Pedaco[] pontos = rastro.toArray(new Pedaco[0]);
+        List<Pedaco> lista = new ArrayList<>(rastro);
+        // cabeca do rastro grudada na parte de tras da nuvem neste instante,
+        // mesmo voando de lado: ele nunca solta nem sai de fora da nuvem
+        double giro = Math.toRadians(Mth.rotLerp(parcial, nuvem.yRotO, nuvem.getYRot()));
+        Vec3 atras = new Vec3(Math.sin(giro), 0, -Math.cos(giro)).scale(1.15);
+        lista.add(new Pedaco(origem.add(atras).add(0, 0.38, 0), nuvem.tickCount, 0));
+        Pedaco[] pontos = lista.toArray(new Pedaco[0]);
         // do mais novo para o mais velho, ligando cada ponto ao seguinte:
         // um rastro continuo de nuvem, sem pedacos separados se recriando
         for (int i = pontos.length - 1; i > 0; i--) {
