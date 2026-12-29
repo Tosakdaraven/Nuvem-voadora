@@ -86,8 +86,8 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
             Vec3 movimento = new Vec3(nuvem.getX() - nuvem.xo, nuvem.getY() - nuvem.yo,
                     nuvem.getZ() - nuvem.zo);
             Vec3 atras = movimento.lengthSqr() > 0.0001
-                    ? movimento.normalize().scale(-0.55) : Vec3.ZERO;
-            rastro.addLast(new Pedaco(nuvem.position().add(atras).add(0, 0.25, 0),
+                    ? movimento.normalize().scale(-0.95) : Vec3.ZERO;
+            rastro.addLast(new Pedaco(nuvem.position().add(atras).add(0, 0.22, 0),
                     nuvem.tickCount, nuvem.tickCount * 31 + id));
         }
         if (rastro.isEmpty()) {
@@ -120,14 +120,14 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
                 float frac0 = Mth.clamp((idadeNovo + (idadeVelho - idadeNovo) * t0) / VIDA_RASTRO, 0, 1);
                 float frac1 = Mth.clamp((idadeNovo + (idadeVelho - idadeNovo) * t1) / VIDA_RASTRO, 0, 1);
                 trecho(vc, pose, p0, p1, raioRastro(frac0), raioRastro(frac1),
-                        (int) (195 * (1 - frac0)), (int) (195 * (1 - frac1)), luz);
+                        (int) (105 * (1 - frac0)), (int) (105 * (1 - frac1)), luz);
             }
         }
     }
 
     private float raioRastro(float frac) {
         // nasce grosso colado na nuvem e afina ate sumir na ponta
-        return 0.46F * (1 - frac) + 0.05F;
+        return 0.21F * (1 - frac) + 0.03F;
     }
 
     private void trecho(VertexConsumer vc, PoseStack pose, Vec3 a, Vec3 b,
