@@ -15,7 +15,6 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -37,7 +36,7 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
     /** Rastro desenhado por nós, sem usar as partículas padrão do jogo. */
     private static final Map<Integer, Deque<Pedaco>> RASTROS = new HashMap<>();
     private static final Map<Integer, Integer> ULTIMO_TICK = new HashMap<>();
-    private static final int VIDA_RASTRO = 34;
+    private static final int VIDA_RASTRO = 30;
 
     public DesenhoNuvem(EntityRendererProvider.Context contexto) {
         super(contexto);
@@ -83,11 +82,11 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
         ULTIMO_TICK.put(id, nuvem.tickCount);
         Deque<Pedaco> rastro = RASTROS.computeIfAbsent(id, k -> new ArrayDeque<>());
         rastro.removeIf(p -> nuvem.tickCount - p.nascimento() > VIDA_RASTRO);
-        if (velocidade > 0.07F && nuvem.tickCount % 2 == 0) {
+        if (velocidade > 0.05F) {
             Vec3 movimento = new Vec3(nuvem.getX() - nuvem.xo, nuvem.getY() - nuvem.yo,
                     nuvem.getZ() - nuvem.zo);
             Vec3 atras = movimento.lengthSqr() > 0.0001
-                    ? movimento.normalize().scale(-0.8) : Vec3.ZERO;
+                    ? movimento.normalize().scale(-0.55) : Vec3.ZERO;
             rastro.addLast(new Pedaco(nuvem.position().add(atras).add(0, 0.25, 0),
                     nuvem.tickCount, nuvem.tickCount * 31 + id));
         }
@@ -100,31 +99,69 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
     private void desenharRastro(Nuvem nuvem, float parcial, PoseStack pose,
                                  MultiBufferSource buffers, int luz) {
         Deque<Pedaco> rastro = RASTROS.get(nuvem.getId());
-        if (rastro == null || rastro.isEmpty()) return;
+        if (rastro == null || rastro.size() < 2) return;
         Vec3 origem = nuvem.getPosition(parcial);
         VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucent(BRANCO));
-        Iterator<Pedaco> it = rastro.iterator();
-        while (it.hasNext()) {
-            Pedaco p = it.next();
-            float idade = nuvem.tickCount - p.nascimento() + parcial;
-            if (idade > VIDA_RASTRO) {
-                it.remove();
-                continue;
-            }
-            float frac = idade / VIDA_RASTRO;
-            int alfa = (int) (185 * (1 - frac));
-            Vec3 c = p.pos().subtract(origem);
-            // cada pedaço é um grupinho de nuvenzinhas que cresce e some
-            for (int i = 0; i < 3; i++) {
-                double a = p.semente() * 0.37 + i * 2.1;
-                float raio = (0.30F - i * 0.06F) * (1 + frac * 1.1F);
-                bolha(pose, vc,
-                        (float) (c.x + Math.cos(a) * 0.28 * (1 + frac)),
-                        (float) (c.y + Math.sin(a * 1.3) * 0.12 + frac * 0.25),
-                        (float) (c.z + Math.sin(a) * 0.28 * (1 + frac)),
-                        raio, luz, alfa);
+        Pedaco[] pontos = rastro.toArray(new Pedaco[0]);
+        // do mais novo para o mais velho, ligando cada ponto ao seguinte:
+        // um rastro continuo de nuvem, sem pedacos separados se recriando
+        for (int i = pontos.length - 1; i > 0; i--) {
+            Pedaco novo = pontos[i], velho = pontos[i - 1];
+            float idadeNovo = nuvem.tickCount - novo.nascimento() + parcial;
+            float idadeVelho = nuvem.tickCount - velho.nascimento() + parcial;
+            if (idadeVelho > VIDA_RASTRO) continue;
+            Vec3 a = novo.pos().subtract(origem);
+            Vec3 b = velho.pos().subtract(origem);
+            double comprimento = a.distanceTo(b);
+            int passos = Math.max(1, (int) Math.ceil(comprimento / 0.22));
+            for (int passo = 0; passo < passos; passo++) {
+                float t0 = (float) passo / passos, t1 = (float) (passo + 1) / passos;
+                Vec3 p0 = a.lerp(b, t0), p1 = a.lerp(b, t1);
+                float frac0 = Mth.clamp((idadeNovo + (idadeVelho - idadeNovo) * t0) / VIDA_RASTRO, 0, 1);
+                float frac1 = Mth.clamp((idadeNovo + (idadeVelho - idadeNovo) * t1) / VIDA_RASTRO, 0, 1);
+                trecho(vc, pose, p0, p1, raioRastro(frac0), raioRastro(frac1),
+                        (int) (195 * (1 - frac0)), (int) (195 * (1 - frac1)), luz);
             }
         }
+    }
+
+    private float raioRastro(float frac) {
+        // nasce grosso colado na nuvem e afina ate sumir na ponta
+        return 0.46F * (1 - frac) + 0.05F;
+    }
+
+    private void trecho(VertexConsumer vc, PoseStack pose, Vec3 a, Vec3 b,
+                        float raioA, float raioB, int alfaA, int alfaB, int luz) {
+        Vec3 eixo = b.subtract(a);
+        if (eixo.lengthSqr() < 0.000001) return;
+        eixo = eixo.normalize();
+        Vec3 referencia = Math.abs(eixo.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        Vec3 lado = eixo.cross(referencia).normalize();
+        Vec3 cima = lado.cross(eixo).normalize();
+        Matrix4f m = pose.last().pose();
+        Matrix3f n = pose.last().normal();
+        int lados = 10;
+        for (int j = 0; j < lados; j++) {
+            double ang0 = Math.PI * 2 * j / lados;
+            double ang1 = Math.PI * 2 * (j + 1) / lados;
+            Vec3 dir0 = lado.scale(Math.cos(ang0)).add(cima.scale(Math.sin(ang0)));
+            Vec3 dir1 = lado.scale(Math.cos(ang1)).add(cima.scale(Math.sin(ang1)));
+            vertice(vc, m, n, a.add(dir0.scale(raioA)), dir0, alfaA, luz);
+            vertice(vc, m, n, b.add(dir0.scale(raioB)), dir0, alfaB, luz);
+            vertice(vc, m, n, b.add(dir1.scale(raioB)), dir1, alfaB, luz);
+            vertice(vc, m, n, a.add(dir1.scale(raioA)), dir1, alfaA, luz);
+        }
+    }
+
+    private void vertice(VertexConsumer vc, Matrix4f m, Matrix3f n, Vec3 pos,
+                         Vec3 normal, int alfa, int luz) {
+        float sombra = 0.86F + 0.14F * (float) Math.max(0, normal.y);
+        int r = (int) (255 * sombra), g = (int) (255 * Math.min(1, sombra + 0.03F));
+        vc.vertex(m, (float) pos.x, (float) pos.y, (float) pos.z)
+                .color(r, g, 255, alfa).uv(0.5F, 0.5F)
+                .overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(luz).normal(n, (float) normal.x, (float) normal.y, (float) normal.z)
+                .endVertex();
     }
 
     private void bolha(PoseStack pose, VertexConsumer vc, float x, float y, float z,

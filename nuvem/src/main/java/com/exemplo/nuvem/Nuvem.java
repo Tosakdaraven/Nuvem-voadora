@@ -120,7 +120,7 @@ public class Nuvem extends Entity {
     /** Sentado na nuvem, com o bumbum apoiado nas bolhas, sem flutuar. */
     @Override
     public double getPassengersRidingOffset() {
-        return -0.12;
+        return 0.22;
     }
 
     @Override
