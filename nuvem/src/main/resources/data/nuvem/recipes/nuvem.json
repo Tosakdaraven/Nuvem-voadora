@@ -1,0 +1,3 @@
+{"type":"minecraft:crafting_shaped","pattern":[" L ","LPL","LLL"],
+ "key":{"L":{"item":"minecraft:white_wool"},"P":{"item":"minecraft:feather"}},
+ "result":{"item":"nuvem:nuvem"}}
