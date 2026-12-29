@@ -1,6 +1,5 @@
 package com.exemplo.nuvem;
 
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -27,6 +26,8 @@ public class Nuvem extends Entity {
     private int passos;
     private double alvoX, alvoY, alvoZ;
     private float alvoGiro;
+    private double velHAnterior;
+    private int ultimoImpacto = -100;
 
     public Nuvem(EntityType<? extends Nuvem> tipo, Level mundo) {
         super(tipo, mundo);
@@ -53,7 +54,7 @@ public class Nuvem extends Entity {
             }
         }
         for (Entity passageiro : getPassengers()) passageiro.resetFallDistance();
-        if (level().isClientSide) rastro();
+        if (!level().isClientSide) verificarImpacto();
     }
 
     private void pilotar() {
@@ -71,30 +72,6 @@ public class Nuvem extends Entity {
         }
         // acelera e freia aos poucos, para a nuvem parecer macia
         setDeltaMovement(getDeltaMovement().lerp(desejo, 0.15));
-    }
-
-    private void rastro() {
-        double dx = getX() - xo, dy = getY() - yo, dz = getZ() - zo;
-        double velocidade = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (velocidade < 0.08) {
-            if (random.nextInt(8) == 0) soltar(ParticleTypes.CLOUD, 0, -0.02, 0, 0.9);
-            return;
-        }
-        int quantos = 2 + (int) (velocidade * 6);
-        for (int i = 0; i < quantos; i++) {
-            double t = random.nextDouble();
-            level().addParticle(ParticleTypes.CLOUD,
-                    getX() - dx * (1 + t) + (random.nextDouble() - 0.5) * 0.9,
-                    getY() - dy * (1 + t) + 0.2 + (random.nextDouble() - 0.5) * 0.3,
-                    getZ() - dz * (1 + t) + (random.nextDouble() - 0.5) * 0.9,
-                    -dx * 0.05, -dy * 0.05, -dz * 0.05);
-        }
-        if (velocidade > 0.7) soltar(ParticleTypes.END_ROD, -dx * 0.1, -dy * 0.1, -dz * 0.1, 1.2);
-    }
-
-    private void soltar(net.minecraft.core.particles.ParticleOptions tipo, double vx, double vy, double vz, double area) {
-        level().addParticle(tipo, getX() + (random.nextDouble() - 0.5) * area * 2, getY() + 0.2,
-                getZ() + (random.nextDouble() - 0.5) * area * 2, vx, vy, vz);
     }
 
     @Override
@@ -140,9 +117,39 @@ public class Nuvem extends Entity {
         return getFirstPassenger() instanceof LivingEntity vivo ? vivo : null;
     }
 
+    /** Sentado na nuvem, com o bumbum apoiado nas bolhas, sem flutuar. */
     @Override
     public double getPassengersRidingOffset() {
-        return 0.55;
+        return -0.12;
+    }
+
+    @Override
+    public boolean shouldRiderSit() {
+        return true;
+    }
+
+    /**
+     * Bater no chão ou numa parede em velocidade machuca o piloto:
+     * mergulhar direto no chão pode matar, pousar devagar não faz nada.
+     */
+    private void verificarImpacto() {
+        double dx = getX() - xo, dy = getY() - yo, dz = getZ() - zo;
+        double velH = Math.hypot(dx, dz);
+        if (getControllingPassenger() instanceof Player piloto
+                && tickCount - ultimoImpacto > 20 && tickCount > 10) {
+            boolean noChao = onGround()
+                    || !level().getBlockState(blockPosition().below()).isAir();
+            if (noChao && dy < -0.38) {
+                ultimoImpacto = tickCount;
+                float dano = (float) (dy * dy * 30);
+                piloto.hurt(level().damageSources().fall(), dano);
+            } else if (velHAnterior > 0.75 && velH < velHAnterior * 0.35) {
+                ultimoImpacto = tickCount;
+                float dano = (float) (velHAnterior * velHAnterior * 22);
+                piloto.hurt(level().damageSources().flyIntoWall(), dano);
+            }
+        }
+        velHAnterior = velH;
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.exemplo.nuvem;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Pose;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.event.TickEvent;
@@ -21,10 +22,17 @@ public final class Cliente {
         @SubscribeEvent
         public static void aoPassarTick(TickEvent.ClientTickEvent event) {
             Minecraft mc = Minecraft.getInstance();
-            if (event.phase != TickEvent.Phase.START || mc.player == null) return;
-            if (mc.player.getVehicle() instanceof Nuvem nuvem) {
+            if (mc.player == null || mc.level == null) return;
+            if (event.phase == TickEvent.Phase.START
+                    && mc.player.getVehicle() instanceof Nuvem nuvem) {
                 nuvem.subindo = mc.options.keyJump.isDown();
                 nuvem.turbo = mc.options.keySprint.isDown();
+            }
+            if (event.phase == TickEvent.Phase.END) {
+                // quem está na nuvem fica sentado nela, não em pé flutuando
+                for (var jogador : mc.level.players()) {
+                    if (jogador.getVehicle() instanceof Nuvem) jogador.setPose(Pose.SITTING);
+                }
             }
         }
     }
