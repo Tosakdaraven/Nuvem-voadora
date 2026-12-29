@@ -83,11 +83,9 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
         Deque<Pedaco> rastro = RASTROS.computeIfAbsent(id, k -> new ArrayDeque<>());
         rastro.removeIf(p -> nuvem.tickCount - p.nascimento() > VIDA_RASTRO);
         if (velocidade > 0.05F) {
-            Vec3 movimento = new Vec3(nuvem.getX() - nuvem.xo, nuvem.getY() - nuvem.yo,
-                    nuvem.getZ() - nuvem.zo);
-            Vec3 atras = movimento.lengthSqr() > 0.0001
-                    ? movimento.normalize().scale(-0.95) : Vec3.ZERO;
-            rastro.addLast(new Pedaco(nuvem.position().add(atras).add(0, 0.22, 0),
+            double giro = Math.toRadians(nuvem.getYRot());
+            Vec3 atras = new Vec3(Math.sin(giro), 0, -Math.cos(giro)).scale(1.15);
+            rastro.addLast(new Pedaco(nuvem.position().add(atras).add(0, 0.38, 0),
                     nuvem.tickCount, nuvem.tickCount * 31 + id));
         }
         if (rastro.isEmpty()) {
@@ -126,8 +124,11 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
     }
 
     private float raioRastro(float frac) {
-        // nasce grosso colado na nuvem e afina ate sumir na ponta
-        return 0.21F * (1 - frac) + 0.03F;
+        // continuo como uma cauda, com barriguinhas de nuvem ao longo dele,
+        // afinando ate sumir na ponta
+        float base = 0.17F * (1 - frac) + 0.03F;
+        float barriga = 1 + 0.55F * (float) Math.sin(frac * 26);
+        return base * barriga;
     }
 
     private void trecho(VertexConsumer vc, PoseStack pose, Vec3 a, Vec3 b,
@@ -155,10 +156,10 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
 
     private void vertice(VertexConsumer vc, Matrix4f m, Matrix3f n, Vec3 pos,
                          Vec3 normal, int alfa, int luz) {
-        float sombra = 0.86F + 0.14F * (float) Math.max(0, normal.y);
-        int r = (int) (255 * sombra), g = (int) (255 * Math.min(1, sombra + 0.03F));
+        float sombra = 0.84F + 0.16F * (float) Math.max(0, normal.y);
+        int r = (int) (255 * sombra), g = (int) (205 * sombra), b = (int) (70 * sombra);
         vc.vertex(m, (float) pos.x, (float) pos.y, (float) pos.z)
-                .color(r, g, 255, alfa).uv(0.5F, 0.5F)
+                .color(r, g, b, alfa).uv(0.5F, 0.5F)
                 .overlayCoords(OverlayTexture.NO_OVERLAY)
                 .uv2(luz).normal(n, (float) normal.x, (float) normal.y, (float) normal.z)
                 .endVertex();
@@ -175,10 +176,10 @@ public class DesenhoNuvem extends EntityRenderer<Nuvem> {
                 for (int[] c : cantos) {
                     float a = Mth.PI * c[0] / lat, o = Mth.TWO_PI * c[1] / lon;
                     float nx = Mth.sin(a) * Mth.cos(o), ny = Mth.cos(a), nz = Mth.sin(a) * Mth.sin(o);
-                    float sombra = 0.84F + 0.16F * Math.max(0, ny); // base levemente azulada
-                    int r = (int) (255 * sombra), g = (int) (255 * Math.min(1, sombra + 0.03F));
+                    float sombra = 0.82F + 0.18F * Math.max(0, ny);
+                    int r = (int) (255 * sombra), g = (int) (205 * sombra), b = (int) (70 * sombra);
                     vc.vertex(m, x + nx * raio, y + ny * raio * 0.75F, z + nz * raio)
-                            .color(r, g, 255, alfa).uv(0.5F, 0.5F).overlayCoords(OverlayTexture.NO_OVERLAY)
+                            .color(r, g, b, alfa).uv(0.5F, 0.5F).overlayCoords(OverlayTexture.NO_OVERLAY)
                             .uv2(luz).normal(n, 0, 1, 0).endVertex();
                 }
             }
